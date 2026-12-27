@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- CSP -->
 <title>STR Profile Viewer</title>
 <link rel="icon" href="data:,">
 <style>
@@ -76,6 +77,8 @@ label.pick { display:grid; gap:.2rem; min-width:0 }
 select { max-width:min(100%,26rem) }
 
 #work { display:contents }
+#update { display:flex; flex-wrap:wrap; gap:.5rem 1rem; align-items:center; padding:.6rem 1.25rem; background:var(--amber-wash); border-bottom:1px solid var(--amber) }
+#update p { flex:1 1 18rem }
 .check { display:flex; align-items:center; gap:.6rem; min-height:44px; cursor:pointer }
 .check input { width:1.2rem; height:1.2rem; accent-color:var(--teal); cursor:pointer }
 
@@ -148,6 +151,11 @@ tr.on { background:#d5e8ea }
   </div>
 </aside>
 <main>
+  <div id="update" role="status" hidden>
+    <p id="updateText"></p>
+    <button type="button" id="updateInstall" class="act" data-t="updateInstall"></button>
+    <button type="button" id="updateLater" data-t="updateLater"></button>
+  </div>
   <section id="start">
     <h2 data-t="startTitle"></h2>
     <p data-t="startText"></p>
@@ -209,13 +217,22 @@ tr.on { background:#d5e8ea }
   <h3 data-t="whyTitle"></h3><ul id="whys"></ul>
   <h3 data-t="keysTitle"></h3><ul id="keys"></ul>
   <h3 data-t="sourcesTitle"></h3><ul id="sources"></ul>
+  <div id="updates">
+    <h3 data-t="updateTitle"></h3>
+    <p id="version"></p>
+    <label class="check"><input type="checkbox" id="updateAuto"><span data-t="updateAuto"></span></label>
+    <div class="row"><button type="button" id="updateCheck" data-t="updateCheck"></button><a id="updatePage" target="_blank" rel="noopener noreferrer" data-t="updatePage"></a></div>
+    <p id="updateState" role="status"></p>
+  </div>
   <p class="dim" data-t="privacy" style="margin:1rem 0"></p>
   <form method="dialog"><button class="act" data-t="close"></button></form>
 </dialog>
+<script src="tool.js"></script>
 <script src="kits.js"></script>
 <script src="str.js"></script>
 <script src="example.js"></script>
 <script src="text.js"></script>
+<script src="update.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

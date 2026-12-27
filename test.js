@@ -1,4 +1,6 @@
-const test = require('node:test'), assert = require('node:assert');
+const test = require('node:test'), assert = require('node:assert'), fs = require('node:fs');
+const { execFileSync } = require('node:child_process');
+const TOOL = require('./tool.js'), read = (f) => fs.readFileSync(`${__dirname}/${f}`, 'utf8');
 require('./kits.js'); require('./str.js'); require('./example.js'); require('./text.js');
 
 const files = Example.run(), opened = files.map((f) => Str.open(f.bytes)), runs = opened.map((f) => Str.analyse(f, KITS, STANDARDS));
@@ -79,4 +81,18 @@ test('both languages have the same words', () => {
   const holes = (s) => (typeof s === 'string' ? (s.match(/\{\w+\}/g) || []).sort().join() : '');
   for (const k of Object.keys(TEXT.nl)) assert.equal(holes(TEXT.nl[k]), holes(TEXT.en[k]), k);
   for (const code of ['notabif', 'truncated', 'encrypted', 'sanger', 'nodata']) assert.ok(TEXT.en[code]);
+});
+
+test('every element and every text that the code asks for exists', () => {
+  const html = read('index.html'), code = read('app.js') + read('update.js');
+  for (const [, id] of code.matchAll(/\$\('([\w-]+)'\)/g)) assert.ok(html.includes(`id="${id}"`), id);
+  for (const [, k] of (html + code).matchAll(/(?:data-ta?="|\bt\(')(\w+)["'](?! \+)/g)) assert.ok(k in TEXT.nl, k);
+});
+
+test('the build is one file that only connects to its own updates', () => {
+  execFileSync(process.execPath, [`${__dirname}/build.js`]);
+  const html = read(`dist/${TOOL.file}`);
+  assert.match(html, /Content-Security-Policy" content="default-src 'none'.*connect-src https:\/\/raw\.githubusercontent\.com\/svgbml\/str-profile-viewer\/program\/;/);
+  assert.doesNotMatch(html, /<script[^>]+src=|<link[^>]+href="(?!data:)|@import/);
+  assert.match(TOOL.version, /^\d+\.\d+\.\d+$/);
 });
