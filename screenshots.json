@@ -1,0 +1,11 @@
+{
+  "build": "node build.js",
+  "page": "dist/STR-Profile-Viewer.html",
+  "shots": [
+    {
+      "name": "overview",
+      "alt": "STR Profile Viewer met het verzonnen voorbeeld: een profiel met benoemde allelen per kleurstof",
+      "steps": [{ "click": "#example" }]
+    }
+  ]
+}
