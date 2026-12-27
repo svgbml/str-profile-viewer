@@ -6,6 +6,10 @@ Je bestanden blijven op je eigen computer. Het programma werkt zonder internet e
 
 *English: opens STR fragment files (`.fsa` and `.hid`), sizes the peaks and calls alleles against an allelic ladder. Runs offline in your browser; use the English button at the bottom left.*
 
+<!-- screenshots:start -->
+<img src="docs/screenshots/overview.png" alt="STR Profile Viewer met het verzonnen voorbeeld: een profiel met benoemde allelen per kleurstof" width="1200">
+<!-- screenshots:end -->
+
 ## Gebruiken
 
 1. Download `STR-Profile-Viewer.html` bij [Releases](../../releases/latest).
