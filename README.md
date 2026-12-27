@@ -2,7 +2,7 @@
 
 Opent `.fsa`- en `.hid`-bestanden van STR-fragmentanalyse, bepaalt de grootte van elke piek met de size standard en benoemt de allelen met een allelische ladder.
 
-Je bestanden blijven op je eigen computer. Het programma werkt zonder internet en zonder installatie.
+Je bestanden blijven op je eigen computer. Het programma werkt zonder installatie en zonder internet.
 
 *English: opens STR fragment files (`.fsa` and `.hid`), sizes the peaks and calls alleles against an allelic ladder. Runs offline in your browser; use the English button at the bottom left.*
 
@@ -31,6 +31,14 @@ Heb je nog geen eigen bestanden? Open dan het verzonnen voorbeeld op het startsc
 - De allelen opslaan als CSV en het beeld als PNG
 
 De 31 kits zijn onder andere GlobalFiler, Identifiler, NGM, Yfiler (Plus), PowerPlex 16, 21, Fusion, Fusion 6C, ESI, ESX en Y23, Investigator 24plex en Argus X-12. Bij een andere kit zie je wel de pieken en groottes, maar geen allelen.
+
+## Internet en updates
+
+Het gedownloade programma kijkt hoogstens één keer per dag bij GitHub of er een nieuwe versie is. Er gaat niets over je samples mee. Uitzetten kan bij *Uitleg*.
+
+Met *Bijwerken* vervangt het programma zichzelf in Chrome en Edge. In andere browsers download je zo het nieuwe bestand.
+
+Zodra je een eigen bestand opent, blokkeert de browser elke verbinding, tot je op *Lijst leegmaken* klikt.
 
 ## Waar je op moet letten
 
@@ -70,10 +78,12 @@ De testbestanden staan niet in deze repository.
 
 ## Voor ontwikkelaars
 
-Er zijn geen dependencies. `str.js` bevat het rekenwerk, `kits.js` de kits, `app.js` de interface, `text.js` de teksten en `example.js` het verzonnen voorbeeld.
+Er zijn geen dependencies. `str.js` bevat het rekenwerk, `kits.js` de kits, `app.js` de interface, `text.js` de teksten, `update.js` de updater (uit [tool-starter](https://github.com/svgbml/tool-starter)) en `example.js` het verzonnen voorbeeld.
 
 ```
 node --test       # tests, met zelfgemaakte bestanden
 node build.js     # maakt dist/STR-Profile-Viewer.html
 python3 tools/kits.py <map LadderSpecifications van OSIRIS>   # maakt kits.js opnieuw
 ```
+
+Een nieuwe versie uitbrengen: verhoog `version` in `tool.js` en start bij *Actions* de workflow *Release*. Die maakt de release en zet het programma op de branch `program`, waar de updater kijkt. De updater werkt alleen als de repository openbaar is.

@@ -4,8 +4,8 @@ const DIN = 'Bahnschrift,"DIN Alternate","Roboto Condensed","Segoe UI",sans-seri
 const $ = (id) => document.getElementById(id);
 const samples = []; // {name, size, date, well, title, file, run, axis, ladder?, loci?, from?, fit?, own?, manual, past, dirty, error?}
 // Storage can be blocked for local files; the program then works without remembering anything.
-const recall = (k) => { try { return localStorage.getItem('str-' + k); } catch { return null; } };
-const remember = (k, v) => { try { localStorage.setItem('str-' + k, v); } catch { /* not remembered */ } };
+const recall = (k) => { try { return localStorage.getItem(`${TOOL.id}:${k}`); } catch { return null; } };
+const remember = (k, v) => { try { localStorage.setItem(`${TOOL.id}:${k}`, v); } catch { /* not remembered */ } };
 let lang = recall('lang') || (navigator.language.startsWith('nl') ? 'nl' : 'en');
 let current = null, tab = 0, view = { from: 0, to: 1 }, kitName = '';
 let picked = null; // {c, scan}: the chosen peak
@@ -24,22 +24,20 @@ const kits = () => { const only = KITS.filter((k) => k.name === kitName); return
 
 // ---------- files ----------
 
-let queue = Promise.resolve(), round = 0; // one batch at a time; clearing the list starts a new round
+let queue = Promise.resolve(); // one batch at a time
 function add(files) {
-  const list = [...files], mine = round;
-  return (queue = queue.then(() => load(list, mine)).catch(console.error));
+  const list = [...files];
+  return (queue = queue.then(() => load(list)).catch(console.error));
 }
-async function load(files, mine) {
+async function load(files) {
   let skipped = 0, first = null;
   for (const [i, f] of files.entries()) {
     setStatus(() => t('busy', { i: i + 1, n: files.length }));
     await new Promise((r) => setTimeout(r)); // let the page repaint between files
-    if (mine !== round) return;
     if (samples.some((s) => s.name === f.name && s.size === f.size && s.date === f.lastModified)) { skipped++; continue; }
     const s = { name: f.name, size: f.size, date: f.lastModified, manual: {}, past: [] };
     try {
       const bytes = new Uint8Array(await f.arrayBuffer());
-      if (mine !== round) return;
       read(s, bytes);
     } catch (e) {
       if (!e.code) console.error(e);
@@ -182,6 +180,7 @@ function render() {
   for (const id of ['limits', 'whys']) $(id).replaceChildren(...TEXT[lang][id].map((x) => el('li', {}, x)));
   $('keys').replaceChildren(...TEXT[lang].keys.map(([k, x]) => el('li', {}, el('kbd', {}, k), ' ' + x)));
   $('sources').replaceChildren(...TEXT[lang].sources.map(([x, href]) => el('li', {}, el('a', { href, target: '_blank', rel: 'noopener noreferrer' }, x))));
+  renderUpdate();
   renderSide();
   $('start').hidden = Boolean(current);
   $('work').hidden = !current;
@@ -592,12 +591,16 @@ $('split').onpointermove = (e) => { if ($('split').hasPointerCapture(e.pointerId
 $('split').onkeydown = (e) => { const d = { ArrowUp: 4, ArrowDown: -4 }[e.key]; if (d) { e.preventDefault(); setPanel(Number($('split').getAttribute('aria-valuenow')) + d); } };
 addEventListener('beforeunload', (e) => { if (samples.some((s) => s.dirty)) e.preventDefault(); });
 
-$('clear').onclick = () => { if (samples.some((s) => s.dirty) && !confirm(t('sureClear'))) return; round++; samples.length = 0; current = picked = null; place = ''; hidden = new Set(); tab = 0; setStatus(() => ''); render(); $('files').focus(); };
+$('clear').onclick = () => { // loading the page again empties everything and allows the update check again
+  if (samples.some((s) => s.dirty) && !confirm(t('sureClear'))) return;
+  samples.forEach((s) => { s.dirty = false; });
+  location.reload();
+};
 $('help').onclick = () => $('about').showModal();
 $('example').onclick = () => add(Example.run().map((f) => new File([f.bytes], f.name, { lastModified: 0 })));
 const ours = (files) => files.filter((f) => /\.(fsa|hid)$/i.test(f.name)); // a folder also holds reports and such
 const addFolder = (files) => { const l = ours(files); if (l.length) add(l); else setStatus(() => t('noFiles')); };
-$('folder').onchange = (e) => { const files = [...e.target.files]; e.target.value = ''; addFolder(files); };
+$('folder').onchange = (e) => { const files = [...e.target.files]; e.target.value = ''; seal(); addFolder(files); };
 async function filesInEntry(entry) {
   if (entry.isFile) return [await new Promise((ok, no) => entry.file(ok, no))];
   const reader = entry.createReader(), inside = [];
@@ -611,6 +614,7 @@ async function filesInHandle(handle) {
   return files;
 }
 async function dropped(data) {
+  seal();
   // Read everything now: the drop is empty after the first await. Chrome and Edge refuse entries on a page
   // opened from disk, so handles go first; Firefox and Safari only have entries.
   const plain = [...data.files], items = [...data.items].filter((i) => i.kind === 'file'), entries = items.map((i) => i.webkitGetAsEntry?.()).filter(Boolean);
@@ -618,9 +622,10 @@ async function dropped(data) {
   const handles = items[0].getAsFileSystemHandle ? items.map((i) => i.getAsFileSystemHandle()) : null;
   addFolder((await (handles ? Promise.all(handles).then((all) => Promise.all(all.map(filesInHandle))) : Promise.all(entries.map(filesInEntry)))).flat());
 }
-$('files').onchange = async (e) => { const files = [...e.target.files]; e.target.value = ''; await add(files); };
+$('files').onchange = async (e) => { const files = [...e.target.files]; e.target.value = ''; seal(); await add(files); };
 $('lang').onclick = () => { lang = lang === 'nl' ? 'en' : 'nl'; remember('lang', lang); render(); };
 addEventListener('dragover', (e) => { e.preventDefault(); if (e.dataTransfer.types.includes('Files')) $('hint').hidden = false; });
 addEventListener('dragleave', (e) => { if (!e.relatedTarget) $('hint').hidden = true; });
 addEventListener('drop', (e) => { e.preventDefault(); $('hint').hidden = true; dropped(e.dataTransfer).catch(() => setStatus(() => t('noFolder'))); });
 render();
+startUpdates();
