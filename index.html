@@ -118,6 +118,25 @@ tr.on { background:#d5e8ea }
 #matrix td.warn { color:var(--amber-ink) }
 #set { display:grid; grid-template-columns:repeat(auto-fill,minmax(15rem,1fr)); gap:.9rem 1.5rem; max-width:72rem }
 #set input { width:8rem; cursor:text }
+#b3 { gap:.75rem 2rem }
+#refSide, #refTable { display:grid; gap:.75rem; align-content:start; min-width:0 }
+#refs { list-style:none; margin:0; padding:0; display:grid; gap:.6rem }
+#refs li { display:grid; grid-template-columns:auto minmax(0,1fr) auto; gap:0 .6rem; align-items:start; padding-top:.5rem; border-top:1px solid var(--rule) }
+#refs .check { min-height:0; align-items:start; overflow-wrap:anywhere }
+#refs b { font:600 1.15rem/1.3 var(--din) }
+#refs p { grid-column:2 / -1; font-size:.925rem }
+#compared td { vertical-align:top }
+#compared td:not(.dye), #compared th { white-space:normal; min-width:6.5rem; max-width:16rem }
+#compared td:nth-child(2) { min-width:9rem }
+#compared td span, #compared td button { white-space:nowrap }
+#compared .miss { color:var(--amber-ink) }
+#compared .miss button { color:inherit }
+#refForm { display:grid; gap:.9rem; width:min(34rem,84vw) }
+#refForm .file { justify-self:start; display:flex; align-items:center; position:relative }
+#refForm input[type=text], #refForm textarea { font:inherit; padding:.5rem .7rem; border:1px solid #7d949b; border-radius:4px; color:var(--ink); width:100% }
+#refForm textarea { font:15px/1.5 Consolas,ui-monospace,Menlo,monospace; resize:vertical }
+#refError { min-height:1.5em }
+@media (min-width:1200px) { #b3 { grid-template-columns:minmax(18rem,26rem) minmax(0,1fr) } }
 #start { min-width:0 }
 #demo { width:100%; height:220px; display:block }
 @media (min-width:900px) {
@@ -194,11 +213,26 @@ tr.on { background:#d5e8ea }
         <button type="button" class="tab" role="tab" id="t1" aria-controls="b1" data-t="tab1"></button>
         <button type="button" class="tab" role="tab" id="t2" aria-controls="b2" data-t="tab2"></button>
         <button type="button" class="tab" role="tab" id="t3" aria-controls="b3" data-t="tab3"></button>
+        <button type="button" class="tab" role="tab" id="t4" aria-controls="b4" data-t="tab4"></button>
       </div>
       <div class="body" role="tabpanel" id="b0" aria-labelledby="t0" tabindex="0"><p id="allelesText"></p><div class="scroll" id="alleles"></div></div>
       <div class="body" role="tabpanel" id="b1" aria-labelledby="t1" tabindex="0"><p id="sizeText"></p><div class="scroll" id="sizes"></div></div>
       <div class="body" role="tabpanel" id="b2" aria-labelledby="t2" tabindex="0"><p id="matrixText"></p><div class="scroll" id="matrix"></div></div>
       <div class="body" role="tabpanel" id="b3" aria-labelledby="t3" tabindex="0">
+        <div id="refSide">
+          <div class="row">
+            <button type="button" id="refType" class="act" data-t="refType"></button>
+            <select id="refSample" data-ta="refSample"></select>
+          </div>
+          <p id="refText"></p>
+          <ul id="refs"></ul>
+        </div>
+        <div id="refTable">
+          <div class="scroll" id="compared"></div>
+          <div class="row"><button type="button" id="refCsv" data-t="refCsv"></button></div>
+        </div>
+      </div>
+      <div class="body" role="tabpanel" id="b4" aria-labelledby="t4" tabindex="0">
         <div class="row">
           <label class="pick"><span data-t="ladder"></span><select id="ladder"></select></label>
           <label class="pick"><span data-t="kit"></span><select id="kit"></select></label>
@@ -211,6 +245,17 @@ tr.on { background:#d5e8ea }
   </div>
 </main>
 <div id="hint" hidden data-t="release"></div>
+<dialog id="refDialog" aria-labelledby="refTitle">
+  <form id="refForm">
+    <h2 id="refTitle" data-t="refTitle"></h2>
+    <p data-t="refHow"></p>
+    <label class="pick"><span data-t="refName"></span><input type="text" id="refName" autocomplete="off" spellcheck="false"></label>
+    <label class="pick"><span data-t="refAlleles"></span><textarea id="refInput" rows="9" spellcheck="false" autocomplete="off" placeholder="D3S1358 15 17&#10;vWA 16 18&#10;TH01 6 9.3"></textarea></label>
+    <label class="file"><span data-t="refFile"></span><input type="file" id="refFile" accept=".csv,.txt,.tsv"></label>
+    <p id="refError" class="flag" role="alert"></p>
+    <div class="row"><button type="submit" class="act" data-t="refAdd"></button><button type="button" id="refCancel" data-t="refCancel"></button></div>
+  </form>
+</dialog>
 <dialog id="about" aria-labelledby="aboutTitle">
   <h2 id="aboutTitle" data-t="aboutTitle"></h2>
   <h3 data-t="limitsTitle"></h3><ul id="limits"></ul>
@@ -230,6 +275,7 @@ tr.on { background:#d5e8ea }
 <script src="tool.js"></script>
 <script src="kits.js"></script>
 <script src="str.js"></script>
+<script src="compare.js"></script>
 <script src="example.js"></script>
 <script src="text.js"></script>
 <script src="update.js"></script>

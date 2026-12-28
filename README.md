@@ -27,10 +27,24 @@ Heb je nog geen eigen bestanden? Open dan het verzonnen voorbeeld op het startsc
 - Pieken zelf aan- of uitzetten, met ongedaan maken
 - Loci aanwijzen die je moet nakijken, zoals een mogelijk ontbrekend allel, ongelijke piekhoogtes of meer dan twee allelen
 - Alle samples naast elkaar zetten in één tabel
+- Een spoor per locus vergelijken met referentieprofielen, en zien welke allelen ontbreken en waarom
 - De drempels en filters aanpassen
 - De allelen opslaan als CSV en het beeld als PNG
 
 De 31 kits zijn onder andere GlobalFiler, Identifiler, NGM, Yfiler (Plus), PowerPlex 16, 21, Fusion, Fusion 6C, ESI, ESX en Y23, Investigator 24plex en Argus X-12. Bij een andere kit zie je wel de pieken en groottes, maar geen allelen.
+
+## Vergelijken met referenties
+
+Open een sample en kies het tabblad *Vergelijken*. Een referentie is een ander open sample, of een profiel dat je typt, plakt of uit een CSV- of tekstbestand haalt. Deze vormen worden gelezen:
+
+- regels zoals `D3S1358 15 17`
+- een tabel van GeneMapper of de CSV van dit programma, met een regel per sample en locus
+- een tabel met een kolom per persoon, zoals de export van [STR Practice Cases](https://github.com/svgbml/str-practice-cases)
+- een tabel met een regel per persoon en een kolom per locus
+
+Per locus zie je welke allelen van elke referentie in het spoor staan. Bij een ontbrekend allel staat of er geen piek is, of de piek onder de drempel ligt, of welk filter de piek heeft uitgezet. Eén kolom toont allelen die in geen van de gekozen referenties voorkomen. Staan er lage pieken bij een onvolledig locus, dan meldt het programma dat drop-out mogelijk is.
+
+De vergelijking geeft geen bewijswaarde. In een mengprofiel met veel allelen kan een willekeurige persoon ook goed lijken te passen. Beoordeel het spoor daarom eerst zonder referentie, en gebruik voor de bewijswaarde een statistische berekening. Beide staan in de SWGDAM-richtlijn (3.1.1 en 3.2.1).
 
 ## Internet en updates
 
@@ -38,12 +52,12 @@ Het gedownloade programma kijkt hoogstens één keer per dag bij GitHub of er ee
 
 Met *Bijwerken* vervangt het programma zichzelf in Chrome en Edge. In andere browsers download je zo het nieuwe bestand.
 
-Zodra je een eigen bestand opent, blokkeert de browser elke verbinding, tot je op *Lijst leegmaken* klikt.
+Zodra je een eigen bestand opent of een referentie invoert, blokkeert de browser elke verbinding, tot je op *Lijst leegmaken* klikt.
 
 ## Waar je op moet letten
 
 - Het programma is bedoeld voor studie en controle. Het is niet gevalideerd voor zaakwerk.
-- Het berekent geen aantal donoren, geen likelihood ratio en geen match.
+- Het berekent geen aantal donoren, geen likelihood ratio, en het trekt geen conclusie over een match.
 - De standaarddrempels zijn algemene waarden. Een lab gebruikt de waarden uit de eigen validatie.
 - In een mengprofiel kan een klein allel van de tweede persoon op een stutterplaats liggen. Het filter zet het dan uit.
 - Een `*` achter een allel betekent dat het niet in de ladder zit. De naam is dan uit de grootte berekend.
@@ -56,6 +70,8 @@ Zodra je een eigen bestand opent, blokkeert de browser elke verbinding, tot je o
 
 - Alle ladders van de ondersteunde kits in de testbestanden werden herkend.
 - 11 samples van één persoon uit de NIST Forensic DNA Open Dataset, elk met vier kits: 900 van de 914 loci kwamen exact overeen met de gepubliceerde genotypes. Bij 12 loci stond er een artefact te veel. Bij 2 loci lag een echt allel net buiten de ladder.
+- Dezelfde samples naast de gepubliceerde genotypes van alle 11 personen: bij de eigen persoon waren op 912 van de 914 loci alle allelen aanwezig. Bij een andere persoon was dat op hoogstens 55% van de loci.
+- Mengprofielen van 3 tot 5 personen uit dezelfde dataset (PowerPlex Fusion 6C): bij niet-donoren waren op 0 tot 81% van de loci alle allelen aanwezig, bij donoren op 4 tot 100%. Die groepen overlappen, dus dit aandeel wijst geen donor aan.
 - De stutterfilters zijn op dezelfde samples ingesteld. Met andere apparatuur kan het resultaat dus slechter zijn.
 
 De testbestanden staan niet in deze repository.
@@ -74,11 +90,11 @@ De testbestanden staan niet in deze repository.
 - Kits, loci en ladderallelen: OSIRIS, NCBI (publiek domein). https://github.com/ncbi/osiris
 - Testbestanden: NIST Forensic DNA Open Dataset. https://doi.org/10.18434/M32157
 - Leesbare kopie in `.hid`-bestanden: [DNAforge disclosure letter](https://www.newhaven.edu/_resources/documents/research/forensic-science/dnaforge-disclosure-letter.pdf), University of New Haven
-- Drempels, stutter en mengprofielen: [SWGDAM Interpretation Guidelines for Autosomal STR Typing](https://www.swgdam.org/publications)
+- Drempels, stutter, mengprofielen en vergelijken met referenties: [SWGDAM Interpretation Guidelines for Autosomal STR Typing](https://www.swgdam.org/publications)
 
 ## Voor ontwikkelaars
 
-Er zijn geen dependencies. `str.js` bevat het rekenwerk, `kits.js` de kits, `app.js` de interface, `text.js` de teksten, `update.js` de updater (uit [tool-starter](https://github.com/svgbml/tool-starter)) en `example.js` het verzonnen voorbeeld.
+Er zijn geen dependencies. `str.js` bevat het rekenwerk, `compare.js` het vergelijken met referenties, `kits.js` de kits, `app.js` de interface, `text.js` de teksten, `update.js` de updater (uit [tool-starter](https://github.com/svgbml/tool-starter)) en `example.js` het verzonnen voorbeeld.
 
 ```
 node --test       # tests, met zelfgemaakte bestanden

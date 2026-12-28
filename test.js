@@ -1,7 +1,7 @@
 const test = require('node:test'), assert = require('node:assert'), fs = require('node:fs');
 const { execFileSync } = require('node:child_process');
 const TOOL = require('./tool.js'), read = (f) => fs.readFileSync(`${__dirname}/${f}`, 'utf8');
-require('./kits.js'); require('./str.js'); require('./example.js'); require('./text.js');
+require('./kits.js'); require('./str.js'); require('./compare.js'); require('./example.js'); require('./text.js');
 
 const files = Example.run(), opened = files.map((f) => Str.open(f.bytes)), runs = opened.map((f) => Str.analyse(f, KITS, STANDARDS));
 const [ladderRun, personRun, mixRun, negativeRun] = runs, ladder = Str.findLadder(ladderRun, KITS);
@@ -73,6 +73,52 @@ test('says why a file cannot be read', () => {
   assert.equal(code(new Uint8Array(500)), 'notabif');
   assert.equal(code(files[1].bytes.slice(0, 5000)), 'truncated');
   assert.equal(code(Example.write({ sample: 'x', well: 'A1', channels: { 1: new Float64Array(10) }, dyes: [], type: '' })), 'nodata');
+});
+
+test('reads a reference profile in every common form', () => {
+  const want = { D3S1358: ['15', '17'], TH01: ['6', '9.3'], AMEL: ['X'] };
+  const same = (text, name) => { const [p, ...more] = Compare.read(text); assert.deepEqual([p.name, p.loci, more.length], [name, want, 0]); };
+  same('Person A\nD3S1358 15 17\nTHO1: 6, 9.3\nAmelogenin X X', 'Person A');
+  same('d3s1358\t15/17\r\nTH01\t6 9,3\r\nAMEL\tX', 'Reference'); // a decimal comma beside a space
+  same('Sample Name\tMarker\tAllele 1\tAllele 2\nS1\tD3S1358\t15\t17\nS1\tTH01\t6\t9.3\nS1\tAMEL\tX\t', 'S1');
+  same('\ufeff"Bestand";"Sample";"Locus";"Kleur";"Allel 1";"Allel 2"\n"a.fsa";"S1";"D3S1358";"6-FAM";"15";"=""17"""\n"a.fsa";"S1";"TH01";"NED";"6";"=""9.3"""\n"a.fsa";"S1";"AMEL";"VIC";"X";""', 'S1');
+  same('Sample,D3S1358,D3S1358,TH01,TH01,AMEL,AMEL\nS1,15,17,6,9.3,X,X', 'S1');
+  const people = Compare.read('"Marker","Person A","Person B"\n"D3S1358"," 15, 17"," 14, 16"\n"TH01"," 6, 9.3","-"');
+  assert.deepEqual(people.map((p) => [p.name, p.loci]), [['Person A', { D3S1358: ['15', '17'], TH01: ['6', '9.3'] }], ['Person B', { D3S1358: ['14', '16'] }]]);
+  assert.deepEqual(Compare.read('Penta D 9 12\nY-GATA-H4 11\nDYS385 a/b 11 14\nvWA 16 18')[0].loci, { PENTAD: ['9', '12'], YGATAH4: ['11'], DYS385AB: ['11', '14'], VWA: ['16', '18'] });
+});
+
+test('says what it could not read in a reference', () => {
+  assert.deepEqual(Compare.read('hello'), []);
+  assert.deepEqual(Compare.read(''), []);
+  assert.deepEqual(Compare.read('vWA 17 abc\nD99S1 3 4')[0].unread, ['vWA: abc', 'D99S1']);
+});
+
+test('compares a trace with references, locus by locus', () => {
+  const loci = Str.call(mixRun, ladder), refs = [Example.ONE, Example.TWO, Example.THREE].map((who, i) => Compare.read(Example.profile(`P${i}`, who))[0]);
+  const { rows, sums } = Compare.compare(loci, mixRun, refs), at = (l) => rows.find((r) => r.name === l);
+  assert.equal(sums[0].full, sums[0].loci); // the largest donor is complete
+  assert.ok(sums[2].full < sums[2].loci / 3); // and an unrelated person is not
+  for (const s of sums) assert.ok(s.filtered + s.low + s.absent <= s.alleles);
+  assert.deepEqual(at('D3S1358').cells[2].list.map((a) => [a.name, a.state]), [['16', 'seen'], ['18', 'absent']]);
+  const stutter = at('D16S539').cells[2].list[0];
+  assert.deepEqual([stutter.name, stutter.state, stutter.why], ['10', 'filtered', 'stutter']);
+  assert.deepEqual(at('D3S1358').extra, []);
+  assert.deepEqual(Compare.compare(loci, mixRun, refs.slice(0, 1)).rows[0].extra.map((p) => p.name), ['14', '16']);
+});
+
+test('a locus that the reference does not have is not compared', () => {
+  const { rows, sums } = Compare.compare(Str.call(personRun, ladder), personRun, Compare.read('D3S1358 15 17'));
+  assert.equal(sums[0].loci, 1);
+  assert.equal(rows.filter((r) => r.cells[0]).length, 1);
+  assert.ok(rows.every((r) => r.extra.length === 0));
+});
+
+test('knows where an allele belongs that is not in the ladder', () => {
+  const l = Str.call(personRun, ladder).find((x) => x.name === 'D3S1358'), bp = (n) => l.rungs.find((r) => r.name === n).bp;
+  assert.ok(Math.abs(Compare.placeOf('15.2', l) - (bp('15') + 2)) < 0.3);
+  assert.equal(Compare.placeOf('15', l), bp('15'));
+  assert.equal(Compare.placeOf('X', l), null);
 });
 
 test('both languages have the same words', () => {

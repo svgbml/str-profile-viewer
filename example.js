@@ -12,6 +12,9 @@ globalThis.Example = (() => {
   const TWO = { D3S1358: [14, 16], vWA: [17, 19], D16S539: [9, 13], CSF1PO: [11, 11], TPOX: [8, 11], AMEL: ['X', 'X'], D8S1179: [10, 12], D21S11: [28, 30], D18S51: [12, 19], D2S441: [10, '11.3'],
     D19S433: [12, '15.2'], TH01: [7, 8], FGA: [20, 25], D22S1045: [11, 17], D5S818: [9, 13], D13S317: [8, 11], D7S820: [8, 12], SE33: [15, '25.2'], D10S1248: [14, 16], D1S1656: [14, 16], D12S391: [17, 20], D2S1338: [17, 23] };
 
+  const THREE = { D3S1358: [16, 18], vWA: [14, 17], D16S539: [10, 12], CSF1PO: [12, 13], TPOX: [8, 9], Yindel: [2], AMEL: ['X', 'Y'], D8S1179: [11, 15], D21S11: [30, '32.2'], D18S51: [13, 15], DYS391: [11],
+    D2S441: [10, 12], D19S433: [14, 16], TH01: [7, 9], FGA: [22, 23], D22S1045: [14, 16], D5S818: [10, 13], D13S317: [10, 14], D7S820: [9, 11], SE33: [17, '27.2'], D10S1248: [12, 14], D1S1656: [11, 15], D12S391: [19, 23], D2S1338: [18, 20] };
+
   const kit = () => KITS.find((k) => k.name === 'GlobalFiler');
   function build(name, well, shift, seed, people, ladder) {
     const rnd = random(seed), y = {}, k = kit();
@@ -65,5 +68,7 @@ globalThis.Example = (() => {
     build('Mixture', 'C01', -2, 13, [{ who: ONE, amount: 2600 }, { who: TWO, amount: 1300 }]),
     build('Negative', 'D01', 1, 14, []),
   ];
-  return { run, write, ONE, TWO };
+  /** A person as text, the way someone would type it. */
+  const profile = (name, who) => [name, ...Object.entries(who).map(([l, a]) => `${l} ${a.join(' ')}`)].join('\n');
+  return { run, write, profile, ONE, TWO, THREE };
 })();
