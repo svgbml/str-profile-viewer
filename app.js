@@ -180,6 +180,7 @@ function render() {
   document.querySelectorAll('[data-t]').forEach((e) => { e.textContent = t(e.dataset.t); });
   document.querySelectorAll('[data-ta]').forEach((e) => { e.ariaLabel = t(e.dataset.ta); if (e.tagName === 'BUTTON') e.title = e.ariaLabel; });
   $('lang').textContent = t('other');
+  feedback($('feedback'), { ...TOOL, lang });
   $('lang').lang = lang === 'nl' ? 'en' : 'nl';
   $('status').textContent = status();
   for (const id of ['limits', 'whys']) $(id).replaceChildren(...TEXT[lang][id].map((x) => el('li', {}, x)));
