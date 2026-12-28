@@ -6,6 +6,11 @@
       "name": "overview",
       "alt": "STR Profile Viewer met het verzonnen voorbeeld: een profiel met benoemde allelen per kleurstof",
       "steps": [{ "click": "#example" }]
+    },
+    {
+      "name": "compare",
+      "alt": "Een verzonnen mengprofiel naast drie referentieprofielen, met letters bij de verwachte allelen",
+      "steps": [{ "click": "#example" }, { "click": "#list li:nth-child(3) button" }, { "click": "#t3" }]
     }
   ]
 }

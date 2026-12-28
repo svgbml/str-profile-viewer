@@ -12,6 +12,8 @@ let picked = null; // {c, scan}: the chosen peak
 let hidden = new Set(); // dyes that are switched off
 let set = { ...Str.DEFAULTS };
 try { for (const [k, v] of Object.entries(JSON.parse(recall('set')) || {})) if (k in set && Number.isFinite(v)) set[k] = v; } catch { /* defaults */ }
+let refs = []; // reference profiles: {on, profile} or {on, sample}, for an open sample whose alleles serve as reference
+let compared = null; // the comparison of the current sample, while that tab is open
 let status = () => '';
 
 const t = (key, vars = {}) => TEXT[lang][key].replace(/\{(\w+)\}/g, (_, k) => vars[k]);
@@ -99,17 +101,20 @@ function download(name, parts) {
   setTimeout(() => URL.revokeObjectURL(a.href), 10000);
 }
 const dyeName = (s, c) => s.file.dyes[c] || (s.from || s).ladder?.kit.dyes[(s.from || s).ladder.kit.channels.indexOf(c)]?.[0] || String(c);
+function saveTable(name, rows) {
+  // A leading = would run as a formula in Excel. Dutch Excel reads 9.3 as a date, so there it is written as text on purpose.
+  const cell = (v) => (lang === 'nl' && /^\d+\.\d\*?$/.test(v) ? `"=""${v}"""` : `"${String(v ?? '').replace(/"/g, '""').replace(/^[=+\-@\t]/, "'$&")}"`);
+  // Excel expects semicolons where the comma is the decimal sign, and the mark in front to read accents.
+  download(name, ['\ufeff' + rows.map((r) => r.map(cell).join(lang === 'nl' ? ';' : ',')).join('\r\n') + '\r\n']);
+}
 function saveCsv() {
   const list = samples.filter((s) => s.loci && !s.ladder), most = Math.max(2, ...list.flatMap((s) => s.loci.map((l) => l.called.length)));
   const nth = (k) => Array.from({ length: most }, (_, i) => t(k, { i: i + 1 }));
-  // A leading = would run as a formula in Excel. Dutch Excel reads 9.3 as a date, so there it is written as text on purpose.
-  const cell = (v) => (lang === 'nl' && /^\d+\.\d\*?$/.test(v) ? `"=""${v}"""` : `"${String(v ?? '').replace(/"/g, '""').replace(/^[=+\-@\t]/, "'$&")}"`);
   const rows = list.flatMap((s) => s.loci.map((l) => {
     const col = (f) => Array.from({ length: most }, (_, i) => (l.called[i] ? f(l.called[i]) : ''));
     return [s.name, s.title, l.name, dyeName(s, l.c), ...col(Str.label), ...col((p) => num(p.bp, 2)), ...col((p) => Math.round(p.h)), l.flags.map((f) => t('f' + f)).join('; ')];
   }));
-  // Excel expects semicolons where the comma is the decimal sign, and the mark in front to read accents.
-  download('str_alleles.csv', ['\ufeff' + [[...TEXT[lang].csvHead, ...nth('csvAllele'), ...nth('csvSize'), ...nth('csvHeight'), t('csvNote')], ...rows].map((r) => r.map(cell).join(lang === 'nl' ? ';' : ',')).join('\r\n') + '\r\n']);
+  saveTable('str_alleles.csv', [[...TEXT[lang].csvHead, ...nth('csvAllele'), ...nth('csvSize'), ...nth('csvHeight'), t('csvNote')], ...rows]);
   samples.forEach((s) => { s.dirty = false; });
 }
 
@@ -227,7 +232,8 @@ const table = (head, rows) => el('table', {}, el('thead', {}, el('tr', {}, ...he
 const link = (label, onclick) => el('button', { type: 'button', className: 'link', onclick }, label);
 const list = (items) => { const td = el('td'); items.forEach((x, i) => td.append(...(i ? [' '] : []), x)); return td; };
 function renderPanel() {
-  [0, 1, 2, 3].forEach((i) => { $('t' + i).setAttribute('aria-selected', i === tab); $('t' + i).tabIndex = i === tab ? 0 : -1; $('b' + i).hidden = i !== tab; });
+  compared = tab === 3 ? compareNow() : null;
+  [0, 1, 2, 3, 4].forEach((i) => { $('t' + i).setAttribute('aria-selected', i === tab); $('t' + i).tabIndex = i === tab ? 0 : -1; $('b' + i).hidden = i !== tab; });
   const s = current, choose = (l, p) => { pick({ c: l.c, scan: p.scan }, true); };
   if (tab === 0) {
     $('allelesText').textContent = t(!s.loci ? 'noAlleles' : s.ladder ? 'rungsText' : 'allelesText');
@@ -257,7 +263,8 @@ function renderPanel() {
     }))));
     $('matrix').replaceChildren(...(rows.length ? [head] : []));
   }
-  if (tab === 3) {
+  if (tab === 3) renderRefs();
+  if (tab === 4) {
     const fits = samples.filter((l) => suitsSafe(l, s));
     $('ladder').replaceChildren(el('option', { value: '' }, t(fits.length ? 'ladderAuto' : 'ladderNone')), ...fits.map((l) => el('option', { value: samples.indexOf(l), selected: l === s.own }, `${l.title}${l.well ? ` (${l.well})` : ''}: ${l.ladder.kit.name}`)));
     $('ladder').disabled = !fits.length || Boolean(s.ladder);
@@ -277,6 +284,64 @@ function renderPanel() {
 const suitsSafe = (l, s) => Boolean(l.ladder && s.run && suits(l, s));
 /** After a new setting: everything except the controls that have the focus. */
 function recount() { evaluate(); const s = current; renderSide(); $('summary').textContent = s.loci && !s.ladder ? t('sSample', { n: lociText(s, 'sEmpty'), kit: s.from.ladder.kit.name, ladder: s.from.title }) : $('summary').textContent; $('notes').replaceChildren(...notes(s).map((x) => el('li', {}, x))); showPicked(); }
+
+// ---------- reference profiles ----------
+
+const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', letter = (i) => LETTERS[i] || String(i + 1);
+const refName = (r) => (r.sample ? r.sample.title || r.sample.name : r.profile.name);
+const ownFile = (r) => r.sample === current;
+/** The references that are switched on, compared with the current sample; null when there is nothing to compare. */
+function compareNow() {
+  const s = current, use = refs.map((r, i) => ({ r, i })).filter(({ r }) => r.on && !ownFile(r));
+  if (!s.loci || s.ladder || !use.length) return null;
+  return { use, ...Compare.compare(s.loci, s.run, use.map(({ r }) => (r.sample ? Compare.fromLoci(refName(r), r.sample.loci || []) : r.profile)), set) };
+}
+const whyNot = (a) => (a.state === 'absent' ? t('refAbsent') : `${t(a.state === 'low' ? 'wbelow' : 'w' + a.why)}, ${Math.round(a.h)} RFU`);
+function sumText(x) {
+  if (!x.loci) return t('refNothing');
+  const missing = x.filtered + x.low + x.absent, parts = [['refSumFiltered', x.filtered], ['refSumLow', x.low], ['refSumAbsent', x.absent]].filter(([, n]) => n).map(([k, n]) => t(k, { n }));
+  return t('refSum', { full: x.full, loci: x.loci }) + (missing ? ' ' + t('refSumMissing', { n: missing, m: x.alleles, how: parts.join(', ') }) : '');
+}
+function renderRefs() {
+  const s = current, free = samples.filter((x) => x.loci && !x.ladder && !refs.some((r) => r.sample === x));
+  $('refSample').replaceChildren(el('option', { value: '' }, t('refSample')), ...free.map((x) => el('option', { value: samples.indexOf(x) }, x.title || x.name)));
+  $('refSample').disabled = !free.length;
+  $('refText').textContent = t(!s.loci ? 'noAlleles' : s.ladder ? 'refLadder' : refs.length ? 'refText' : 'refNone');
+  $('refs').replaceChildren(...refs.map((r, i) => {
+    const k = compared ? compared.use.findIndex((u) => u.i === i) : -1, unread = r.profile?.unread || [];
+    const box = el('input', { type: 'checkbox', checked: r.on, onchange: (e) => { r.on = e.target.checked; renderPanel(); draw(); $('refs').querySelectorAll('input')[i].focus(); } });
+    return el('li', {}, el('b', {}, letter(i)), el('label', { className: 'check' }, box, refName(r)), link(t('refRemove'), () => { refs.splice(i, 1); renderPanel(); draw(); $('refType').focus(); }),
+      ...(ownFile(r) ? [el('p', { className: 'dim' }, t('refSame'))] : k >= 0 ? [el('p', {}, sumText(compared.sums[k]))] : []), ...(unread.length ? [el('p', { className: 'flag' }, t('refUnread', { list: unread.join(', ') }))] : []));
+  }));
+  $('refTable').hidden = !compared;
+  if (!compared) return;
+  const choose = (row, a) => pick({ c: row.c, scan: a.scan }, true);
+  $('compared').replaceChildren(table([t('locus'), t('refTrace'), ...compared.use.map(({ r, i }) => `${letter(i)}: ${refName(r)}`), t('refExtra'), t('note')], compared.rows.map((row) => {
+    const name = el('td', { className: 'dye' }, link(row.name, () => goLocus(s.loci.find((l) => l.name === row.name))));
+    name.style.setProperty('--c', ink(row.c));
+    const tr = el('tr', {}, name, el('td', {}, row.called.map(Str.label).join('  ') || '–'), ...row.cells.map((x) => {
+      if (!x) return el('td', { className: 'off' }, t('refSkip'));
+      const td = el('td');
+      x.list.forEach((a, n) => td.append(...(n ? ['  '] : []), a.state === 'seen' ? a.name : el('span', { className: 'miss' }, a.scan < 0 ? `${a.name} (${whyNot(a)})` : link(`${a.name} (${whyNot(a)})`, () => choose(row, a)))));
+      return td;
+    }), el('td', {}, row.extra.map(Str.label).join('  ')), el('td', { className: 'flag' }, row.dropout ? t('refDropout') : ''));
+    tr.dataset.locus = row.name;
+    return tr;
+  })));
+  markRow();
+}
+function saveComparison() {
+  const head = [t('locus'), t('refTrace'), ...compared.use.map(({ r, i }) => `${letter(i)}: ${refName(r)}`), t('refExtra'), t('note')];
+  saveTable('str_comparison.csv', [head, ...compared.rows.map((r) => [r.name, r.called.map(Str.label).join(' '), ...r.cells.map((x) => (x ? x.list.map((a) => (a.state === 'seen' ? a.name : `${a.name} (${whyNot(a)})`)).join(' ') : t('refSkip'))), r.extra.map(Str.label).join(' '), r.dropout ? t('refDropout') : ''])]);
+}
+function addTyped() {
+  const found = Compare.read($('refInput').value, $('refName').value.trim() || t('refDefault', { n: refs.length + 1 }));
+  if (!found.length) { $('refError').textContent = t('refBad'); return; }
+  refs.push(...found.map((profile) => ({ on: true, profile })));
+  $('refDialog').close();
+  renderPanel();
+  draw();
+}
 
 // ---------- chosen peak ----------
 
@@ -316,7 +381,7 @@ function showPicked() {
 }
 function markRow() {
   const name = info()?.l?.name;
-  $('alleles').querySelectorAll('tbody tr').forEach((r) => r.classList.toggle('on', r.dataset.locus === name));
+  for (const id of ['alleles', 'compared']) $(id).querySelectorAll('tbody tr').forEach((r) => r.classList.toggle('on', r.dataset.locus === name));
 }
 function toggle() {
   const i = info();
@@ -339,8 +404,8 @@ function goLocus(l) {
   view.from = l.from - 3; view.to = l.to + 3;
   if (info()?.l?.name !== l.name) picked = null;
   showPicked();
-  const row = [...$('alleles').querySelectorAll('tr')].find((r) => r.dataset.locus === l.name);
-  if (row && tab === 0) { const b = $('b0'); if (row.offsetTop < b.scrollTop || row.offsetTop + 40 > b.scrollTop + b.clientHeight) b.scrollTop = row.offsetTop - 60; }
+  const row = [...$(tab === 3 ? 'compared' : 'alleles').querySelectorAll('tr')].find((r) => r.dataset.locus === l.name);
+  if (row && (tab === 0 || tab === 3)) { const b = $('b' + tab); if (row.offsetTop < b.scrollTop || row.offsetTop + 40 > b.scrollTop + b.clientHeight) b.scrollTop = row.offsetTop - 60; }
 }
 function stepFlag(d) {
   const f = flagged(current);
@@ -365,7 +430,7 @@ function otherDye(d) {
 
 // ---------- drawing ----------
 
-const BAR = 19, LABELS = 40, ROW = 96, SIDE = 62; // SIDE: room on the left for the name of the colour
+const BAR = 19, LABELS = 40, ROW = 96, MARKS = 18, SIDE = 62; // SIDE: room on the left for the name of the colour
 const rows = () => (tab === 1 ? [current.run.size] : current.run.dyes.filter((c) => !hidden.has(c)));
 function sharpCanvas(cv, w, h, scale = devicePixelRatio || 1) {
   cv.width = Math.round(w * scale); cv.height = Math.round(h * scale);
@@ -384,7 +449,7 @@ function clampView() {
 function paint() {
   if (!current?.run || !$('stage').clientWidth) return;
   clampView();
-  const r = rows(), w = $('stage').clientWidth, h = Math.max($('stage').clientHeight - 1, r.length * ROW);
+  const r = rows(), w = $('stage').clientWidth, h = Math.max($('stage').clientHeight - 1, r.length * (ROW + (compared ? 2 * MARKS : 0)));
   $('trace').style.height = h + 'px';
   drawAxis(sharpCanvas($('axis'), $('stage').clientWidth, 24), w);
   const ctx = sharpCanvas($('trace'), w, h);
@@ -408,7 +473,7 @@ function drawAxis(ctx, w) {
 function scanFrom(axis, v) { let lo = 0, hi = axis.length - 1; while (lo < hi) { const m = (lo + hi) >> 1; if (axis[m] < v) lo = m + 1; else hi = m; } return lo; }
 
 function drawRow(ctx, s, c, w, h, v, part = 1) {
-  const y = s.run.flat[c], X = (bp) => SIDE + ((bp - v.from) / (v.to - v.from)) * (w - SIDE), colour = ink(c), size = c === s.run.size, base = h - LABELS, plot = base - BAR - 6;
+  const y = s.run.flat[c], X = (bp) => SIDE + ((bp - v.from) / (v.to - v.from)) * (w - SIDE), colour = ink(c), size = c === s.run.size, base = h - LABELS, marks = s === current && !size ? compared : null, plot = base - BAR - 6 - (marks ? MARKS : 0);
   const a = Math.max(0, scanFrom(s.axis, v.from) - 1), b = Math.min(y.length - 1, scanFrom(s.axis, v.to) + 1);
   let max = 0;
   for (let i = a; i <= b; i++) if (y[i] > max) max = y[i];
@@ -431,6 +496,7 @@ function drawRow(ctx, s, c, w, h, v, part = 1) {
   if (!size && Y(set.threshold) > BAR + 4) { ctx.strokeStyle = '#8fa3a8'; ctx.lineWidth = 1; ctx.setLineDash([4, 4]); ctx.beginPath(); ctx.moveTo(SIDE, Y(set.threshold)); ctx.lineTo(w, Y(set.threshold)); ctx.stroke(); ctx.setLineDash([]); }
   const mine = s === current ? info() : null;
   if (mine && picked.c === c) { ctx.fillStyle = '#c5e2e6'; ctx.fillRect(X(s.axis[picked.scan]) - 5, BAR, 10, base - BAR); }
+  if (marks) drawMarks(ctx, marks.rows.filter((q) => loci.some((l) => l.name === q.name)), marks.use, X, w, base);
   // trace
   ctx.save(); ctx.beginPath(); ctx.rect(SIDE, BAR, (w - SIDE) * part, base - BAR + 1); ctx.clip();
   ctx.strokeStyle = colour; ctx.lineWidth = 1.5; ctx.lineJoin = 'round'; ctx.beginPath();
@@ -446,6 +512,26 @@ function drawRow(ctx, s, c, w, h, v, part = 1) {
   const names = size ? (s.run.ils?.points || []).map((p) => ({ x: X(p.size), text: String(p.size), scan: p.scan }))
     : loci.flatMap((l) => l.peaks.filter((p) => !p.why || near).map((p) => ({ x: X(p.bp), text: p.why ? t('w' + p.why) : Str.label(p), sub: near && !p.why ? String(Math.round(p.h)) : '', dim: Boolean(p.why), odd: !p.known || p.manual, scan: p.scan })));
   drawNames(ctx, names.filter((n) => n.x > SIDE - 3 && n.x < SIDE + (w - SIDE) * part + 5).sort((p, q) => p.dim - q.dim || p.x - q.x), base, w, colour, s.ladder || size, c);
+}
+/** The letter of a reference where its alleles should be, amber when the trace does not show that allele. */
+function drawMarks(ctx, found, use, X, w, base) {
+  const at = new Map();
+  for (const q of found) q.cells.forEach((x, k) => x?.list.forEach((a) => {
+    if (a.bp === null) return;
+    const id = `${q.name} ${a.name}`, m = at.get(id) || { x: X(a.bp), text: '', miss: a.state !== 'seen' };
+    m.text += letter(use[k].i);
+    at.set(id, m);
+  }));
+  let end = -Infinity;
+  ctx.font = `600 12px ${DIN}`; ctx.textAlign = 'center';
+  for (const m of [...at.values()].filter((v) => v.x > SIDE && v.x < w).sort((a, b) => a.x - b.x)) {
+    ctx.fillStyle = m.miss ? '#f2a93b' : '#b5c3c6'; ctx.fillRect(m.x - 0.5, BAR + MARKS - 2, m.miss ? 1.5 : 1, m.miss ? base - BAR - MARKS + 2 : 5);
+    const half = ctx.measureText(m.text).width / 2 + 2;
+    if (m.x - half < end) continue; // zooming in shows the rest
+    if (m.miss) { ctx.fillStyle = '#fdeccb'; ctx.fillRect(m.x - half, BAR + 2, 2 * half, 14); }
+    ctx.fillStyle = m.miss ? '#8a4b00' : '#13262c'; ctx.fillText(m.text, m.x, BAR + 13);
+    end = m.x + half;
+  }
 }
 /** Labels in two lines; in a crowded ladder the ones that do not fit are left out, in a sample they move aside. */
 function drawNames(ctx, names, base, w, colour, crowded, c) {
@@ -565,13 +651,28 @@ $('next').onclick = () => stepFlag(1);
 $('toggle').onclick = toggle;
 $('undo').onclick = undo;
 const setTab = (i) => { const swap = (tab === 1) !== (i === 1); tab = i; if (swap) { picked = null; showAll(); } renderDyes(); renderPanel(); showPicked(); };
-[0, 1, 2, 3].forEach((i) => {
+[0, 1, 2, 3, 4].forEach((i) => {
   $('t' + i).onclick = () => setTab(i);
-  $('t' + i).onkeydown = (e) => { const d = { ArrowRight: 1, ArrowLeft: 3 }[e.key]; if (d) { setTab((i + d) % 4); $('t' + tab).focus(); } };
+  $('t' + i).onkeydown = (e) => { const d = { ArrowRight: 1, ArrowLeft: 4 }[e.key]; if (d) { setTab((i + d) % 5); $('t' + tab).focus(); } };
 });
 $('ladder').onchange = (e) => { current.own = e.target.value === '' ? null : samples[e.target.value]; evaluate([current]); render(); };
 $('kit').onchange = (e) => { kitName = e.target.value; samples.forEach((s) => { if (s.run) findLadder(s); }); evaluate(); render(); };
 $('reset').onclick = () => { set = { ...Str.DEFAULTS }; remember('set', '{}'); evaluate(); render(); };
+$('refType').onclick = () => { $('refForm').reset(); $('refError').textContent = ''; $('refDialog').showModal(); };
+$('refCancel').onclick = () => $('refDialog').close();
+$('refInput').oninput = seal; // a profile is private, also when someone types it
+$('refFile').onchange = async (e) => {
+  const file = e.target.files[0];
+  e.target.value = '';
+  if (!file) return;
+  seal();
+  const bytes = await file.arrayBuffer();
+  try { $('refInput').value = new TextDecoder('utf-8', { fatal: true }).decode(bytes); } catch { $('refInput').value = new TextDecoder('windows-1252').decode(bytes); }
+  $('refName').value ||= file.name.replace(/\.\w+$/, '');
+};
+$('refForm').onsubmit = (e) => { e.preventDefault(); addTyped(); };
+$('refSample').onchange = (e) => { if (e.target.value === '') return; refs.push({ on: true, sample: samples[e.target.value] }); renderPanel(); draw(); $('refSample').focus(); };
+$('refCsv').onclick = saveComparison;
 $('png').onclick = savePicture;
 $('csv').onclick = saveCsv;
 addEventListener('keydown', (e) => {
@@ -597,7 +698,12 @@ $('clear').onclick = () => { // loading the page again empties everything and al
   location.reload();
 };
 $('help').onclick = () => $('about').showModal();
-$('example').onclick = () => add(Example.run().map((f) => new File([f.bytes], f.name, { lastModified: 0 })));
+$('example').onclick = async () => {
+  await add(Example.run().map((f) => new File([f.bytes], f.name, { lastModified: 0 })));
+  if (refs.length) return;
+  refs = [{ on: true, sample: samples.find((s) => s.title === 'Person 1') }, ...Compare.read(Example.profile('Person 2', Example.TWO)), ...Compare.read(Example.profile('Person 3', Example.THREE))].map((r) => (r.sample ? r : { on: true, profile: r }));
+  render();
+};
 const ours = (files) => files.filter((f) => /\.(fsa|hid)$/i.test(f.name)); // a folder also holds reports and such
 const addFolder = (files) => { const l = ours(files); if (l.length) add(l); else setStatus(() => t('noFiles')); };
 $('folder').onchange = (e) => { const files = [...e.target.files]; e.target.value = ''; seal(); addFolder(files); };
