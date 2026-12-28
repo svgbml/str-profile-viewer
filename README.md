@@ -8,6 +8,8 @@ Je bestanden blijven op je eigen computer. Het programma werkt zonder installati
 
 <!-- screenshots:start -->
 <img src="docs/screenshots/overview.png" alt="STR Profile Viewer met het verzonnen voorbeeld: een profiel met benoemde allelen per kleurstof" width="1200">
+
+<img src="docs/screenshots/compare.png" alt="Een verzonnen mengprofiel naast drie referentieprofielen, met letters bij de verwachte allelen" width="1200">
 <!-- screenshots:end -->
 
 ## Gebruiken
